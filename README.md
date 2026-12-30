@@ -72,6 +72,15 @@ For long videos, attaching the original in WhatsApp as a **Document** allows up 
 
 ## How it works
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stack-dark.png">
+    <img src="docs/images/stack.png" alt="Stack diagram. On your Mac, the browser talks to a Fastify server running on Node 24 and TypeScript. A phone on the same Wi-Fi can connect with a key. A job queue sends videos to ffmpeg and images to sharp, with macOS sips reading HEIC photos. Files are kept in a temporary folder for an hour.">
+  </picture>
+</p>
+
+Every file goes through the same few steps:
+
 ```mermaid
 flowchart TD
     A[Your file] --> B{Video or image?}
