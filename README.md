@@ -73,7 +73,7 @@ For long videos, attaching the original in WhatsApp as a **Document** allows up 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Your file] --> B{Video or image?}
     B -->|Video| C[Read length<br>and format]
     C --> D[Choose resolution<br>and quality]
