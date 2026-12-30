@@ -67,7 +67,7 @@ export class Phone {
     this.host = address;
 
     const url = `http://${address}:${(server.address() as AddressInfo).port}/?key=${key}`;
-    return { url, qrSvg: await QRCode.toString(url, { type: 'svg', margin: 0 }) };
+    return { url, qrSvg: await QRCode.toString(url, { type: 'svg', margin: 2 }) };
   }
 }
 
