@@ -1,7 +1,10 @@
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { DiskFullError, freeBytes, meansDiskFull } from './disk.ts';
 import { run, UserError } from './exec.ts';
 import type { ImageKind } from './sniff.ts';
+
+const NEARLY_FULL = 50_000_000;
 
 export interface ResizeOptions {
   input: string;
@@ -39,7 +42,9 @@ export async function resizeImage({ input, kind, workDir, longestSide, signal }:
     signal.throwIfAborted();
     return { path, width, height };
   } catch (error) {
-    if (signal.aborted || /no space left/i.test(String(error))) throw error;
+    if (signal.aborted) throw error;
+    // sips doesn't say why it failed, so look for ourselves.
+    if (meansDiskFull(error) || await freeBytes(workDir) < NEARLY_FULL) throw new DiskFullError();
     throw new UserError('This image can’t be read. It may be damaged.');
   }
 }

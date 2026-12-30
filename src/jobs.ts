@@ -4,6 +4,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { DiskFullError, freeBytes, meansDiskFull } from './disk.ts';
 import { CommandError, UserError } from './exec.ts';
 import { resizeImage } from './image.ts';
 import { type EncodePlan, planVideo, type VideoInfo } from './plan.ts';
@@ -46,6 +47,8 @@ export interface NewJob {
   limitBytes: number;
   longestSide: number;
   body: Readable;
+  /** How large the upload says it is. */
+  expectedBytes?: number;
 }
 
 export class Jobs {
@@ -60,16 +63,17 @@ export class Jobs {
   }
 
   /** Saves the upload, then carries on in the background. */
-  async create({ name, limitBytes, longestSide, body }: NewJob): Promise<JobView> {
+  async create({ name, limitBytes, longestSide, body, expectedBytes = 0 }: NewJob): Promise<JobView> {
+    if (expectedBytes > await freeBytes(this.#root)) throw new DiskFullError();
     const id = randomUUID();
     const dir = join(this.#root, id);
     const input = join(dir, 'input');
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir);
     try {
       await pipeline(body, createWriteStream(input));
     } catch (error) {
       await rm(dir, { recursive: true, force: true });
-      throw error;
+      throw meansDiskFull(error) ? new DiskFullError() : error;
     }
     const job: Job = {
       view: { id, name: cleanName(name), status: 'checking', progress: 0, inputBytes: (await stat(input)).size },
@@ -249,7 +253,7 @@ function cleanName(name: string): string {
 function explain(error: unknown): string {
   if (error instanceof UserError) return error.message;
   const details = error instanceof CommandError ? error.stderr : String(error);
-  if (/ENOSPC|no space left/i.test(details)) return 'Your Mac’s disk is full. Free up some space and try again.';
+  if (meansDiskFull(details)) return new DiskFullError().message;
   console.error(error);
   return 'This file couldn’t be processed. The terminal has the details.';
 }

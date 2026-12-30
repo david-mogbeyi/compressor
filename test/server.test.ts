@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +28,8 @@ before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'compressor-test-'));
   root = await mkdtemp(join(dir, 'jobs-'));
   jobs = new Jobs(root);
-  app = buildServer(jobs);
+  // Spelled this way so the server only knows it as the phone address.
+  app = buildServer(jobs, () => 'LOCALHOST');
   base = await app.listen({ host: '127.0.0.1', port: 0 });
 
   photo = await sharp({ create: { width: 1000, height: 500, channels: 3, background: 'teal' } }).jpeg().toBuffer();
@@ -68,6 +71,7 @@ test('resizes an image and gives it back', async () => {
   assert.equal(job.status, 'done');
   assert.equal(job.detail, '400 × 200');
   assert.equal(job.outputName, 'beach-small.jpg');
+  assert.deepEqual(await readdir(join(root, id)), ['output.jpg'], 'the uploaded copy is deleted');
   const file = await fetch(`${base}/api/jobs/${id}/file`);
   const bytes = Buffer.from(await file.arrayBuffer());
   assert.equal(bytes.length, job.outputBytes);
@@ -151,6 +155,28 @@ test('clears finished jobs after an hour', async () => {
   await jobs.sweep(Date.now() + 61 * 60_000);
   assert.equal(jobs.get(id), undefined);
   assert.ok(!(await readdir(root)).includes(id));
+});
+
+test('says so when the disk is too full for a file', async () => {
+  const { host, port } = new URL(base);
+  const socket = connect(Number(port), '127.0.0.1');
+  socket.write(`POST /api/jobs?name=x.mov&limitMb=64&longestSide=400 HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/octet-stream\r\nContent-Length: 9000000000000000\r\n\r\n`);
+  const [reply] = await once(socket, 'data') as [Buffer];
+  socket.destroy();
+  assert.match(reply.toString(), /^HTTP\/1\.1 507 [\s\S]*disk is full/);
+});
+
+test('a phone with the key reaches the app', async () => {
+  const link = await (await fetch(`${base}/api/phone`, { method: 'POST' })).json() as { url: string };
+  const { port, searchParams } = new URL(link.url);
+  const req = request({
+    port, host: 'localhost', path: '/api/jobs', agent: false,
+    headers: { host: `LOCALHOST:${port}`, cookie: `compressor_key=${searchParams.get('key')}` },
+  }).end();
+  const [response] = await once(req, 'response') as [{ statusCode: number; resume(): void }];
+  response.resume();
+  assert.equal(response.statusCode, 200);
+  assert.equal((await fetch(`${base}/api/phone`, { method: 'DELETE' })).status, 204);
 });
 
 test('rejects bad settings', async () => {

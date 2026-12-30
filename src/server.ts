@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import type { Readable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { DiskFullError } from './disk.ts';
 import { UserError } from './exec.ts';
 import type { Jobs } from './jobs.ts';
 import { Phone } from './phone.ts';
@@ -26,9 +27,9 @@ interface NewJobQuery {
 }
 type ById = { Params: { id: string } };
 
-export function buildServer(jobs: Jobs): FastifyInstance {
+export function buildServer(jobs: Jobs, findAddress?: () => string | undefined): FastifyInstance {
   const app = Fastify({ bodyLimit: Number.MAX_SAFE_INTEGER, forceCloseConnections: true });
-  const phone = new Phone((req, res) => app.routing(req, res));
+  const phone = new Phone((req, res) => app.routing(req, res), findAddress);
   app.addHook('onClose', () => phone.close());
 
   // Any website open in the browser can send requests to this Mac, so only answer our own page.
@@ -48,14 +49,12 @@ export function buildServer(jobs: Jobs): FastifyInstance {
   });
 
   app.setErrorHandler<Error & { statusCode?: number }>((error, request, reply) => {
+    if (error instanceof DiskFullError) return reply.code(507).send({ message: error.message });
     if (error instanceof UserError) return reply.code(409).send({ message: error.message });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ message: error.message });
     if (request.raw.destroyed && !request.raw.complete) return reply.code(400).send({ message: 'The upload was interrupted.' });
-    const full = 'code' in error && error.code === 'ENOSPC';
-    if (!full) console.error(error);
-    return reply.code(full ? 507 : 500).send({
-      message: full ? 'Your Mac’s disk is full. Free up some space and try again.' : 'Something went wrong. The terminal has the details.',
-    });
+    console.error(error);
+    return reply.code(500).send({ message: 'Something went wrong. The terminal has the details.' });
   });
 
   // Hand uploads over as a stream, so a large video never has to fit in memory.
@@ -87,7 +86,10 @@ export function buildServer(jobs: Jobs): FastifyInstance {
     const { name, limitMb, longestSide } = request.query;
     if (!request.body) return reply.code(400).send({ message: 'No file was sent.' });
     reply.code(201);
-    return jobs.create({ name, limitBytes: limitMb * 1_000_000, longestSide, body: request.body });
+    return jobs.create({
+      name, limitBytes: limitMb * 1_000_000, longestSide,
+      body: request.body, expectedBytes: Number(request.headers['content-length']) || 0,
+    });
   });
 
   app.post<ById>('/api/jobs/:id/continue', async (request, reply) => {
