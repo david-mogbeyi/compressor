@@ -120,12 +120,13 @@ h1 { flex: 1; max-width: 30rem; }
   border-radius: 0.25rem 0.25rem 0 0;
   background: var(--paper);
   font-weight: 700;
+  line-height: 1.5;
   text-align: center;
   appearance: textfield;
 }
 .field input::-webkit-inner-spin-button { display: none; }
 .field input:invalid { border-color: var(--alarm); color: var(--alarm); }
-.settings .limit-note { font-size: 1rem; line-height: 1.5; color: var(--ink-soft); }
+.settings .limit-note { margin-top: 0.3rem; font-size: 1rem; line-height: 1.5; color: var(--ink-soft); }
 
 .notice {
   margin-top: 1.5rem;
