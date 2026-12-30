@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffc62e">
+  <title>Compressor</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <h1>
+      <span class="sr-only">Compressor</span>
+      <svg class="wordmark" viewBox="8 0 743 192" aria-hidden="true">
+      <text x="0" y="150" textLength="168" lengthAdjust="spacingAndGlyphs">C</text>
+      <text x="177" y="150" textLength="120" lengthAdjust="spacingAndGlyphs">o</text>
+      <text x="305" y="150" textLength="136" lengthAdjust="spacingAndGlyphs">m</text>
+      <text x="449" y="150" textLength="77" lengthAdjust="spacingAndGlyphs">p</text>
+      <text x="533" y="150" textLength="44" lengthAdjust="spacingAndGlyphs">r</text>
+      <text x="583" y="150" textLength="47" lengthAdjust="spacingAndGlyphs">e</text>
+      <text x="636" y="150" textLength="34" lengthAdjust="spacingAndGlyphs">s</text>
+      <text x="674" y="150" textLength="27" lengthAdjust="spacingAndGlyphs">s</text>
+      <text x="705" y="150" textLength="25" lengthAdjust="spacingAndGlyphs">o</text>
+      <text x="734" y="150" textLength="14" lengthAdjust="spacingAndGlyphs">r</text>
+      </svg>
+    </h1>
+    <button id="phone-button" class="quiet" type="button" hidden>Use on phone</button>
+  </header>
+
+  <main>
+    <p class="intro">Make videos small enough for WhatsApp, and images as small as you like. Nothing leaves your home network.</p>
+
+    <label class="drop" id="drop">
+      <input id="files" type="file" multiple accept="video/*,image/*,.heic,.heif,.mkv">
+      <span class="drop-title for-mouse">Drop videos or images here</span>
+      <span class="drop-hint for-mouse">or click to choose them</span>
+      <span class="drop-title for-touch">Choose videos or images</span>
+    </label>
+
+    <form class="settings" id="settings">
+      <p>
+        Keep videos under
+        <span class="field"><input id="limit" type="number" inputmode="numeric" min="1" max="4000" step="1" value="64" required aria-label="Largest video size in megabytes"> MB</span>
+        and images within
+        <span class="field"><input id="side" type="number" inputmode="numeric" min="16" max="10000" step="1" value="1600" required aria-label="Longest side of images in pixels"> pixels</span>.
+      </p>
+      <p class="limit-note" id="limit-note"></p>
+    </form>
+
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <ul class="files" id="list" aria-label="Your files"></ul>
+    <p class="sr-only" id="announce" aria-live="polite"></p>
+  </main>
+
+  <template id="row">
+    <li class="file">
+      <div class="file-head">
+        <span class="file-name"></span>
+        <span class="file-status"></span>
+      </div>
+      <div class="bar" aria-hidden="true"><div class="bar-fill"></div></div>
+      <p class="file-message" hidden></p>
+      <div class="file-actions">
+        <a class="button save" download hidden>Save</a>
+        <button class="button continue" type="button" hidden>Compress anyway</button>
+        <button class="quiet remove" type="button">Cancel</button>
+      </div>
+    </li>
+  </template>
+
+  <dialog id="phone-dialog" aria-labelledby="phone-title">
+    <h2 id="phone-title">Use on phone</h2>
+    <p>Join the same Wi-Fi as this Mac, then scan this with your phone’s camera.</p>
+    <div class="qr" id="qr"></div>
+    <p class="phone-url" id="phone-url"></p>
+    <p>Anyone with this link can use Compressor until you turn it off. Only share it on Wi-Fi you trust.</p>
+    <div class="dialog-actions">
+      <button class="button" id="phone-done" type="button">Done</button>
+      <button class="quiet" id="phone-off" type="button">Turn off</button>
+    </div>
+  </dialog>
+</body>
+</html>
