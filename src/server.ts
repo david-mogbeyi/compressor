@@ -21,6 +21,7 @@ const TYPES: Record<string, string> = {
 const PAGE = { '/': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/icon.svg': 'icon.svg' };
 
 interface NewJobQuery {
+  id: string;
   name: string;
   limitMb: number;
   longestSide: number;
@@ -74,8 +75,9 @@ export function buildServer(jobs: Jobs, findAddress?: () => string | undefined):
     schema: {
       querystring: {
         type: 'object',
-        required: ['name', 'limitMb', 'longestSide'],
+        required: ['id', 'name', 'limitMb', 'longestSide'],
         properties: {
+          id: { type: 'string', pattern: '^[0-9a-f-]{36}$' },
           name: { type: 'string' },
           limitMb: { type: 'number', minimum: 1, maximum: 4000 },
           longestSide: { type: 'integer', minimum: 16, maximum: 10_000 },
@@ -83,11 +85,11 @@ export function buildServer(jobs: Jobs, findAddress?: () => string | undefined):
       },
     },
   }, async (request, reply) => {
-    const { name, limitMb, longestSide } = request.query;
+    const { id, name, limitMb, longestSide } = request.query;
     if (!request.body) return reply.code(400).send({ message: 'No file was sent.' });
     reply.code(201);
     return jobs.create({
-      name, limitBytes: limitMb * 1_000_000, longestSide,
+      id, name, limitBytes: limitMb * 1_000_000, longestSide,
       body: request.body, expectedBytes: Number(request.headers['content-length']) || 0,
     });
   });

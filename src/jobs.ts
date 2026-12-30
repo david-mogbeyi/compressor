@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -43,6 +42,8 @@ interface Job {
 }
 
 export interface NewJob {
+  /** Chosen by the page, so it can cancel an upload before hearing back about it. */
+  id: string;
   name: string;
   limitBytes: number;
   longestSide: number;
@@ -63,12 +64,13 @@ export class Jobs {
   }
 
   /** Saves the upload, then carries on in the background. */
-  async create({ name, limitBytes, longestSide, body, expectedBytes = 0 }: NewJob): Promise<JobView> {
+  async create({ id, name, limitBytes, longestSide, body, expectedBytes = 0 }: NewJob): Promise<JobView> {
     if (expectedBytes > await freeBytes(this.#root)) throw new DiskFullError();
-    const id = randomUUID();
     const dir = join(this.#root, id);
     const input = join(dir, 'input');
-    await mkdir(dir);
+    await mkdir(dir).catch((error: NodeJS.ErrnoException) => {
+      throw error.code === 'EEXIST' ? new UserError('That file has already been added.') : error;
+    });
     try {
       await pipeline(body, createWriteStream(input));
     } catch (error) {

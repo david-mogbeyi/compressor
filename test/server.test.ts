@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { connect } from 'node:net';
@@ -47,7 +48,7 @@ after(async () => {
 });
 
 async function send(body: Buffer, name: string, options: Record<string, string> = {}): Promise<JobView> {
-  const query = new URLSearchParams({ name, limitMb: '64', longestSide: '400', ...options });
+  const query = new URLSearchParams({ id: randomUUID(), name, limitMb: '64', longestSide: '400', ...options });
   const response = await fetch(`${base}/api/jobs?${query}`, {
     method: 'POST', body: new Uint8Array(body), headers: { 'content-type': 'application/octet-stream' },
   });
@@ -123,7 +124,7 @@ test('copes with awkward file names', async () => {
 test('a dropped upload leaves nothing behind', async () => {
   const before = await readdir(root);
   const socket = connect(Number(new URL(base).port), '127.0.0.1');
-  socket.write(`POST /api/jobs?name=x.mov&limitMb=64&longestSide=400 HTTP/1.1\r\nHost: ${new URL(base).host}\r\nContent-Type: application/octet-stream\r\nContent-Length: 1000000\r\n\r\npartial`);
+  socket.write(`POST /api/jobs?id=${randomUUID()}&name=x.mov&limitMb=64&longestSide=400 HTTP/1.1\r\nHost: ${new URL(base).host}\r\nContent-Type: application/octet-stream\r\nContent-Length: 1000000\r\n\r\npartial`);
   await sleep(150);
   assert.equal((await readdir(root)).length, before.length + 1);
   socket.destroy();
@@ -160,10 +161,21 @@ test('clears finished jobs after an hour', async () => {
 test('says so when the disk is too full for a file', async () => {
   const { host, port } = new URL(base);
   const socket = connect(Number(port), '127.0.0.1');
-  socket.write(`POST /api/jobs?name=x.mov&limitMb=64&longestSide=400 HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/octet-stream\r\nContent-Length: 9000000000000000\r\n\r\n`);
+  socket.write(`POST /api/jobs?id=${randomUUID()}&name=x.mov&limitMb=64&longestSide=400 HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/octet-stream\r\nContent-Length: 9000000000000000\r\n\r\n`);
   const [reply] = await once(socket, 'data') as [Buffer];
   socket.destroy();
   assert.match(reply.toString(), /^HTTP\/1\.1 507 [\s\S]*disk is full/);
+});
+
+test('refuses ids that are unsafe or already used', async () => {
+  const post = (id: string) => fetch(`${base}/api/jobs?${new URLSearchParams({ id, name: 'a.jpg', limitMb: '64', longestSide: '400' })}`, {
+    method: 'POST', body: new Uint8Array(photo), headers: { 'content-type': 'application/octet-stream' },
+  });
+  assert.equal((await post('../../../../tmp/escape')).status, 400);
+  const id = randomUUID();
+  assert.equal((await post(id)).status, 201);
+  assert.equal((await post(id)).status, 409);
+  assert.equal((await until(id, 'done', 'failed')).status, 'done');
 });
 
 test('a phone with the key reaches the app', async () => {
@@ -181,7 +193,7 @@ test('a phone with the key reaches the app', async () => {
 
 test('rejects bad settings', async () => {
   for (const bad of ['limitMb=0&longestSide=400', 'limitMb=64&longestSide=abc', 'limitMb=-5&longestSide=400']) {
-    const response = await fetch(`${base}/api/jobs?name=a.jpg&${bad}`, {
+    const response = await fetch(`${base}/api/jobs?id=${randomUUID()}&name=a.jpg&${bad}`, {
       method: 'POST', body: 'x', headers: { 'content-type': 'application/octet-stream' },
     });
     assert.equal(response.status, 400);

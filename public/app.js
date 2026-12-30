@@ -7,9 +7,10 @@ const list = $('list');
 const limit = $('limit');
 const side = $('side');
 
-/** Rows on the page by job id, and files still being sent from this page. */
+/** Rows on the page by job id, files still being sent from this page, and jobs removed here. */
 const rows = new Map();
 const uploads = new Map();
+const discarded = new Set();
 let jobs = [];
 
 /* Settings */
@@ -64,7 +65,7 @@ function add(files) {
   notify('');
   const settings = { limitMb: limit.value, longestSide: side.value };
   for (const file of files) {
-    const id = `upload-${Math.random()}`;
+    const id = newId();
     const upload = { id, name: file.name, status: 'uploading', progress: 0, inputBytes: file.size, request: new XMLHttpRequest() };
     uploads.set(id, upload);
     sending = sending.then(() => send(upload, file, settings));
@@ -72,11 +73,17 @@ function add(files) {
   render();
 }
 
+/** crypto.randomUUID isn't available on phones here, because the connection isn't HTTPS. */
+function newId() {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
 function send(upload, file, settings) {
   if (!uploads.has(upload.id)) return undefined;
   return new Promise((resolve) => {
     const { request } = upload;
-    request.open('POST', `/api/jobs?${new URLSearchParams({ name: file.name, ...settings })}`);
+    request.open('POST', `/api/jobs?${new URLSearchParams({ id: upload.id, name: file.name, ...settings })}`);
     request.setRequestHeader('content-type', 'application/octet-stream');
     request.responseType = 'json';
     request.upload.onprogress = (event) => {
@@ -85,12 +92,8 @@ function send(upload, file, settings) {
     };
     request.onloadend = () => {
       if (request.status === 201) {
-        // Hand the row over to the real job so it doesn't flicker.
-        const row = rows.get(upload.id);
-        rows.delete(upload.id);
-        rows.set(request.response.id, row);
         uploads.delete(upload.id);
-        jobs.push(request.response);
+        if (!jobs.some((job) => job.id === upload.id)) jobs.push(request.response);
       } else if (uploads.has(upload.id)) {
         upload.status = 'failed';
         upload.message = request.response?.message ?? 'The file couldn’t be sent. Check that Compressor is still running on your Mac.';
@@ -106,7 +109,8 @@ function send(upload, file, settings) {
 /* Showing files */
 
 function render() {
-  const all = [...uploads.values(), ...jobs];
+  // A file can briefly be in both lists, just as its upload finishes.
+  const all = [...uploads.values(), ...jobs.filter((job) => !uploads.has(job.id) && !discarded.has(job.id))];
   const seen = new Set(all.map((job) => job.id));
   for (const [id, row] of rows) {
     if (!seen.has(id)) {
@@ -157,7 +161,11 @@ function update(row, job) {
   }
   const proceed = find('continue');
   proceed.hidden = job.status !== 'needs-confirm';
-  proceed.onclick = () => act(`/api/jobs/${job.id}/continue`, 'POST');
+  proceed.onclick = async () => {
+    proceed.disabled = true;
+    await act(`/api/jobs/${job.id}/continue`, 'POST');
+    proceed.disabled = false;
+  };
 
   const remove = find('remove');
   remove.textContent = ACTIVE.includes(job.status) ? 'Cancel' : 'Remove';
@@ -190,13 +198,15 @@ function size(bytes) {
 }
 
 function discard(job) {
-  if (uploads.delete(job.id)) {
-    job.request.abort();
-    render();
-    return;
-  }
-  jobs = jobs.filter((j) => j.id !== job.id);
+  // Keep keyboard users where they were, rather than back at the top of the page.
+  const row = rows.get(job.id);
+  const neighbour = row.nextElementSibling ?? row.previousElementSibling;
+  const hadFocus = row.contains(document.activeElement);
+
+  discarded.add(job.id);
+  if (uploads.delete(job.id)) job.request.abort();
   render();
+  if (hadFocus) (neighbour?.querySelector('.remove') ?? $('files')).focus();
   act(`/api/jobs/${job.id}`, 'DELETE');
 }
 
@@ -228,9 +238,11 @@ async function refresh() {
   const turn = ++latest;
   try {
     const response = await fetch('/api/jobs');
+    const list = response.ok ? await response.json() : undefined;
+    // Something newer has been asked for since, so this answer is out of date.
     if (turn !== latest) return;
-    if (response.ok) {
-      jobs = await response.json();
+    if (list) {
+      jobs = list;
       render();
     }
   } catch {
