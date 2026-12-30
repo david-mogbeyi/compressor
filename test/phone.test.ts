@@ -16,6 +16,7 @@ test('only phones with the key get in', async () => {
   const get = (path: string, headers = {}) => fetch(link.origin + path, { headers, redirect: 'manual' });
 
   assert.equal((await get('/')).status, 403);
+  assert.equal((await get('//')).status, 403, 'a malformed address must not crash the app');
   assert.equal((await get('/?key=wrong')).status, 403);
   assert.equal((await get('/', { cookie: 'compressor_key=wrong' })).status, 403);
 
@@ -31,6 +32,17 @@ test('only phones with the key get in', async () => {
   await phone.close();
   await assert.rejects(get('/'));
   assert.notEqual((await phone.open()).url, url, 'a new link after turning off');
+});
+
+test('makes a new link when the Mac changes network', async () => {
+  let address = '127.0.0.1';
+  const roaming = new Phone((_req, res) => { res.end(); }, () => address);
+  const first = await roaming.open();
+  address = 'localhost';
+  const second = await roaming.open();
+  assert.match(second.url, /^http:\/\/localhost:/);
+  await assert.rejects(fetch(first.url));
+  await roaming.close();
 });
 
 test('explains when there is no Wi-Fi', async () => {

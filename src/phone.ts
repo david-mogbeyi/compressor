@@ -27,7 +27,9 @@ export class Phone {
     this.#findAddress = findAddress;
   }
 
-  open(): Promise<PhoneLink> {
+  async open(): Promise<PhoneLink> {
+    // On a different network the old link leads nowhere, so start again.
+    if (this.host && this.host !== this.#findAddress()) await this.close();
     this.#link ??= this.#listen().catch((error: unknown) => {
       this.#link = undefined;
       throw error;
@@ -51,8 +53,9 @@ export class Phone {
     const key = randomBytes(16).toString('hex');
     // Large videos can take a while over Wi-Fi, so uploads have no time limit.
     const server = createServer({ requestTimeout: 0 }, (req, res) => {
-      const url = new URL(req.url ?? '/', 'http://phone');
-      if (matches(url.searchParams.get('key'), key)) {
+      // Anyone on the network can send anything here, so this must cope with malformed addresses.
+      const query = new URLSearchParams(req.url?.split('?')[1]);
+      if (matches(query.get('key'), key)) {
         res.writeHead(303, { location: '/', 'set-cookie': `${COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax` }).end();
       } else if (matches(readCookie(req.headers.cookie), key)) {
         this.#app(req, res);
