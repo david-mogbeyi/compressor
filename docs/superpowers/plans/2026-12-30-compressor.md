@@ -36,7 +36,7 @@
 - `interface VideoInfo { durationSec; width; height; fps; videoCodec; pixFmt; hdr; audioCodec: string | null; isMp4; sizeBytes; videoIndex; audioIndex: number | null }`, with width and height as displayed.
 - `planVideo(info: VideoInfo, limitBytes: number): VideoPlan`, a union of `{ kind: 'keep' }`, `{ kind: 'impossible', minimumMb }` and `{ kind: 'encode', videoBitrate, audioBitrate, width, height, label, lowQuality }`.
 
-- [ ] Failing tests: 1 min 1080p at 134 MB gives 1080p; 5 min gives 720p; 10 min gives 480p; 60 min sets `lowQuality`; 10 h is `impossible`; portrait 1080x1920 stays portrait; 640x360 is not enlarged; odd sizes become even; a small H.264/AAC MP4 gives `keep`, and the same file as HEVC or HDR does not; planned bits never exceed the limit.
+- [ ] Failing tests: 1 min 1080p at 134 MB gives 1080p; 5 min gives 720p; 10 min gives 480p; 30 min sets `lowQuality`; 10 h is `impossible`; portrait 1080x1920 stays portrait; 640x360 is not enlarged; odd sizes become even; a small H.264/AAC MP4 gives `keep`, and the same file as HEVC or HDR does not; planned bits never exceed the limit.
 - [ ] Implement. Ceilings: 6M/3.5M/1.8M for 1080p/720p/480p. Minimums to choose 1080p and 720p: 3M and 1.2M. All are multiplied by 1.5 above 31 fps. Low quality is under 400k; impossible is under 100k.
 - [ ] Pass, commit.
 

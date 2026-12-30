@@ -1,0 +1,26 @@
+{
+  "name": "compressor",
+  "version": "1.0.0",
+  "description": "Shrink videos to fit WhatsApp and resize images, on your own Mac.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test 'test/*.test.ts'",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^7.1.2"
+  }
+}
