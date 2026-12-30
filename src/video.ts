@@ -73,6 +73,7 @@ async function twoPass(options: EncodeOptions, videoBitrate: number): Promise<vo
 }
 
 function filters(info: VideoInfo, plan: EncodePlan): string {
+  // Some cameras record "full range" colour, which many players show wrongly in H.264.
   const toNormalColour = info.hdr ? ':out_color_matrix=bt709:out_primaries=bt709:out_transfer=bt709' : '';
-  return `scale=${plan.width}:${plan.height}${toNormalColour},setsar=1,format=yuv420p`;
+  return `scale=${plan.width}:${plan.height}${toNormalColour}:out_range=tv,setsar=1,format=yuv420p`;
 }

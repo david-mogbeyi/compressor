@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -56,6 +56,10 @@ test('fits the limit and produces a WhatsApp-friendly file', async () => {
 
   const { stdout } = await exec('ffprobe', ['-v', 'error', '-show_format', result.output]);
   assert.doesNotMatch(stdout, /location/i);
+
+  // The index comes before the picture data, so playback can start before the whole file arrives.
+  const bytes = await readFile(result.output);
+  assert.ok(bytes.indexOf('moov') < bytes.indexOf('mdat'));
 });
 
 test('tries again when the first result is too big', async () => {
@@ -70,6 +74,7 @@ test('handles video with no sound and odd dimensions', async () => {
   await ffmpeg(...noisy('321x241', 2), '-c:v', 'mjpeg', '-q:v', '2', '-pix_fmt', 'yuvj444p', input);
   const { after: out } = await compress(input, 1_000_000);
   assert.equal(out.audioCodec, null);
+  assert.equal(out.pixFmt, 'yuv420p');
   assert.deepEqual([out.width, out.height], [320, 240]);
 });
 
@@ -89,12 +94,15 @@ test('sideways phone video comes out upright', async () => {
   assert.ok(r1 > b1 && b2 > r2, `expected red above blue, got ${[...stdout]}`);
 });
 
-test('HDR becomes normal colour at the right brightness', async () => {
-  const raw = join(dir, 'grey.yuv');
-  const input = join(dir, 'hdr.mov');
-  // 10-bit HLG at 75%, the level the standard (BT.2408) gives to white paper.
+// Signal levels from the HLG standard (BT.2408): white paper sits at 75%, an 18% grey card at 38%.
+for (const { name, level, min, max } of [
+  { name: 'white', level: 0.75, min: 245, max: 255 },
+  { name: 'mid-grey', level: 0.38, min: 100, max: 125 },
+]) test(`HDR ${name} becomes normal colour at the right brightness`, async () => {
+  const raw = join(dir, `${name}.yuv`);
+  const input = join(dir, `${name}.mov`);
   const frame = new Uint16Array(320 * 240 * 1.5).fill(512);
-  frame.fill(Math.round(64 + 876 * 0.75), 0, 320 * 240);
+  frame.fill(Math.round(64 + 876 * level), 0, 320 * 240);
   await writeFile(raw, Buffer.concat(Array.from({ length: 15 }, () => Buffer.from(frame.buffer))));
   await ffmpeg('-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', '320x240', '-r', '30', '-i', raw,
     '-vf', 'setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc', '-c:v', 'libx265', '-x265-params', 'log-level=error', '-tag:v', 'hvc1', input);
@@ -103,7 +111,7 @@ test('HDR becomes normal colour at the right brightness', async () => {
   assert.equal(out.hdr, false);
   const { stdout } = await exec('ffmpeg', ['-loglevel', 'error', '-i', output, '-frames:v', '1', '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
     { encoding: 'buffer' });
-  for (const channel of stdout) assert.ok(channel > 240, `expected near white, got ${[...stdout]}`);
+  for (const channel of stdout) assert.ok(channel >= min && channel <= max, `expected ${min} to ${max}, got ${[...stdout]}`);
 });
 
 test('stops when cancelled', async () => {
